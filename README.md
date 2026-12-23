@@ -121,3 +121,7 @@ To try the interface by hand without a gateway of your own, run
 `univpn-mock-gateway`. The `driver` feature of `univpn-desktop` lets a script
 click and type in the running application; see the
 [GPUI Kit driver](https://gpui-kit.com/docs/driver.md).
+
+## License
+
+[MIT](LICENSE)
