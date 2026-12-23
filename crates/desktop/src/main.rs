@@ -11,6 +11,7 @@ mod format;
 mod launch;
 mod notice;
 mod panel;
+mod panel_frame;
 mod passwords;
 mod preferences;
 mod prompts;
@@ -38,7 +39,7 @@ fn main() -> anyhow::Result<()> {
         .with_assets(AppAssets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
-            gpui_kit::init(cx);
+            panel_frame::init(gpui_kit::init, cx);
             cx.set_app_identity("univpn", "UniVPN");
             Application::start(store, instance, in_background, cx);
         });

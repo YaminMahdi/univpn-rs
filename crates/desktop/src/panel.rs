@@ -8,10 +8,9 @@ use gpui_kit::{
     point, px, size,
 };
 
-/// What is visible, without the shadow around it.
+use crate::panel_frame;
+
 const SIZE: Size<Pixels> = size(px(360.), px(480.));
-/// The room GPUI Component keeps on each side for the window's shadow.
-const SHADOW: Pixels = px(20.);
 /// The distance to a screen edge that has no bar.
 const GAP: Pixels = px(8.);
 const THICKEST_BAR: Pixels = px(64.);
@@ -77,11 +76,7 @@ impl Shape {
     /// Call this before the window is first drawn.
     pub fn prepare(self, window: &mut Window) {
         if self == Self::Panel {
-            // GPUI adds the shadow to the size the compositor grants.
-            window.set_client_inset(SHADOW);
-            // The shadow lies over the bar, whose icons still need the clicks.
-            let visible = Bounds::new(point(SHADOW, SHADOW), SIZE);
-            window.set_input_region(Some(&[visible]));
+            panel_frame::apply(window);
         }
     }
 }
@@ -145,15 +140,9 @@ impl Place {
         }
     }
 
-    /// Top, right, bottom and left. The compositor places the visible size,
-    /// but by the corner where the shadow starts.
+    /// Top, right, bottom and left.
     fn margin(self) -> (Pixels, Pixels, Pixels, Pixels) {
-        (
-            self.y - SHADOW,
-            self.x + SHADOW,
-            self.y + SHADOW,
-            self.x - SHADOW,
-        )
+        (self.y, self.x, self.y, self.x)
     }
 }
 

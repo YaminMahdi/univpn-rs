@@ -54,7 +54,7 @@ impl Bench {
         store.save(profiles).unwrap();
         let passwords = Passwords::Memory(Default::default());
         let connections = cx.update(|cx| {
-            gpui_kit::init(cx);
+            crate::panel_frame::init(gpui_kit::init, cx);
             application::bind_keys(cx);
             cx.set_global(Preferences::default());
             cx.new(|cx| {
