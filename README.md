@@ -5,7 +5,8 @@
 A VPN client for UniVPN and Huawei SSL VPN gateways on Linux, written in Rust.
 It has a desktop application built with [GPUI Kit](https://gpui-kit.com), a
 command line, and a small background service that owns the tunnel. It contains
-no code or files of the original client, which stays on the `main` branch.
+no code or files of the original client; a patched copy of that is in
+[YaminMahdi/UniVPN](https://github.com/YaminMahdi/UniVPN).
 
 ## Install
 
@@ -24,7 +25,7 @@ entry and icons, and starts `univpn.service`. Only root and the account that ran
 
 `sudo univpn uninstall` removes all of that and keeps your saved connections.
 
-If you had the original client installed from this repository, `install` replaces
+If you had the original client installed from that repository, `install` replaces
 its icon and its start-at-login entry. The rest of it stays in `/opt/UniVPN`
 until you run its own `uninstall.sh`. Don't connect with both at once.
 
