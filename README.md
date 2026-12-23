@@ -1,6 +1,6 @@
 <img src="packaging/univpn-rs.svg" width="96" alt="">
 
-# univpn-rs
+# UniVPN Rust Client (univpn-rs)
 
 A VPN client for UniVPN and Huawei SSL VPN gateways on Linux, written in Rust.
 It has a desktop application built with [GPUI Kit](https://gpui-kit.com), a

@@ -71,7 +71,9 @@ pub fn install() -> Result<()> {
     }
     systemctl(&["daemon-reload"])?;
     systemctl(&["enable", "--now", "univpn.service"])?;
-    println!("Installed. Open univpn-rs from the application menu or run “univpn connect”.");
+    println!(
+        "Installed. Open UniVPN Rust Client from the application menu or run “univpn connect”."
+    );
     Ok(())
 }
 

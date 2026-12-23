@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=univpn-rs
-GenericName=UniVPN Rust Client
+Name=UniVPN Rust Client
+GenericName=VPN Client
 Comment=Connect to a UniVPN gateway
 Exec=/usr/local/bin/univpn-desktop
 Icon=univpn-rs
 Terminal=false
 Categories=Network;
-Keywords=vpn;tunnel;network;ssl;
+Keywords=univpn-rs;vpn;tunnel;network;ssl;
 StartupWMClass=univpn
 StartupNotify=true
