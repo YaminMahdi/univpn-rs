@@ -3,7 +3,7 @@ use gpui_kit::{
     ListState, Render, SharedString, Window,
     assets::IconName,
     component::{
-        ActiveTheme as _, Disableable as _, Icon, StyledExt as _,
+        ActiveTheme as _, Disableable as _, Icon, Sizable as _,
         button::Button,
         empty::{Empty, EmptyDescription, EmptyHeader, EmptyTitle},
         h_flex,
@@ -64,6 +64,18 @@ impl ActivityView {
         cx.notify();
     }
 
+    /// For the header above the log.
+    pub fn render_copy_button(this: &Entity<Self>, cx: &App) -> impl IntoElement + use<> {
+        let is_empty = this.read(cx).shown.is_none();
+        let this = this.clone();
+        Button::new("copy-activity")
+            .outline()
+            .small()
+            .label("Copy all")
+            .disabled(is_empty)
+            .on_click(move |_, _, cx| this.update(cx, |this, cx| this.copy(cx)))
+    }
+
     fn copy(&self, cx: &mut App) {
         let text: String = self
             .connections
@@ -86,17 +98,9 @@ fn render_entry(entry: &Activity, cx: &App) -> AnyElement {
     h_flex()
         .w_full()
         .items_start()
-        .gap_3()
-        .px_6()
+        .gap_2()
+        .px_3()
         .py_1()
-        .text_sm()
-        .child(
-            div()
-                .w_32()
-                .flex_shrink_0()
-                .text_color(cx.theme().muted_foreground)
-                .child(time),
-        )
         .child(
             // Always there, so messages line up with or without an icon.
             h_flex()
@@ -105,64 +109,59 @@ fn render_entry(entry: &Activity, cx: &App) -> AnyElement {
                 .justify_center()
                 .children(icon.map(|icon| Icon::new(icon).size_4().text_color(color))),
         )
-        .child(div().flex_1().min_w_0().child(entry.message.clone()))
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(div().w_full().text_sm().child(entry.message.clone()))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(time),
+                ),
+        )
         .into_any_element()
 }
 
 impl Render for ActivityView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let connections = self.connections.clone();
         let is_empty = self.shown.is_none();
-        v_flex()
-            .size_full()
-            .child(
-                h_flex()
-                    .flex_shrink_0()
-                    .justify_between()
-                    .px_6()
-                    .pt_6()
-                    .pb_4()
-                    .child(div().text_xl().font_semibold().child("Activity"))
-                    .child(
-                        Button::new("copy-activity")
-                            .outline()
-                            .label("Copy all")
-                            .disabled(is_empty)
-                            .on_click(cx.listener(|this, _, _, cx| this.copy(cx))),
-                    ),
-            )
-            .child(if is_empty {
-                v_flex()
-                    .flex_1()
-                    .justify_center()
-                    .pb_16()
-                    .child(
-                        Empty::new().header(
-                            EmptyHeader::new()
-                                .title(EmptyTitle::new().child("Nothing has happened yet"))
-                                .description(EmptyDescription::new().child(
+        v_flex().size_full().child(if is_empty {
+            v_flex()
+                .flex_1()
+                .justify_center()
+                .pb_8()
+                .child(
+                    Empty::new().header(
+                        EmptyHeader::new()
+                            .title(EmptyTitle::new().child("Nothing has happened yet"))
+                            .description(
+                                EmptyDescription::new().child(
                                     "Connecting and every problem along the way shows here.",
-                                )),
-                        ),
-                    )
-                    .into_any_element()
-            } else {
-                div()
-                    .id("activity")
-                    .flex_1()
-                    .min_h_0()
-                    .child(
-                        list(self.list.clone(), move |ix, _, cx| {
-                            connections.read(cx).activity().get(ix).map_or_else(
-                                || div().into_any_element(),
-                                |entry| render_entry(entry, cx),
-                            )
-                        })
-                        .size_full()
-                        .pb_4(),
-                    )
-                    .vertical_scrollbar(&self.list)
-                    .into_any_element()
-            })
+                                ),
+                            ),
+                    ),
+                )
+                .into_any_element()
+        } else {
+            div()
+                .id("activity")
+                .flex_1()
+                .min_h_0()
+                .child(
+                    list(self.list.clone(), move |ix, _, cx| {
+                        connections.read(cx).activity().get(ix).map_or_else(
+                            || div().into_any_element(),
+                            |entry| render_entry(entry, cx),
+                        )
+                    })
+                    .size_full()
+                    .py_2(),
+                )
+                .vertical_scrollbar(&self.list)
+                .into_any_element()
+        })
     }
 }

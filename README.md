@@ -39,17 +39,25 @@ first one ends the connection and restores routes and name servers.
 
 ## Use
 
-Open **UniVPN** from the application menu and add a connection. Closing the
-window leaves the connection up and the tray icon in place. The menu in the
-sidebar has the theme and *Start at login*.
+Click the tray icon: UniVPN opens as a small panel attached to the system bar.
+Click the icon again, press `Escape`, or click anywhere else to close it. The
+connection stays up. The panel stays open while you fill in a form or answer a
+question.
 
-| Shortcut     | Action                      |
-| ------------ | --------------------------- |
-| `Ctrl+N`     | New connection              |
-| `Ctrl+E`     | Edit the shown connection   |
-| `Ctrl+Enter` | Connect or disconnect       |
-| `Ctrl+W`     | Close the window            |
-| `Ctrl+Q`     | Disconnect and quit         |
+Opened from the application menu, it appears where you last clicked the icon. The
+panel's menu has the activity log, the theme and *Start at login*.
+
+Attaching to the bar needs a Wayland desktop with the layer shell protocol, such
+as KDE Plasma, Sway or Hyprland. GNOME and X11 get a small ordinary window.
+
+| Shortcut     | Action                                  |
+| ------------ | --------------------------------------- |
+| `Ctrl+N`     | New connection                          |
+| `Ctrl+E`     | Edit the connection that has the focus  |
+| `Ctrl+Enter` | Connect or disconnect it                |
+| `Escape`     | Go back, then close                     |
+| `Ctrl+W`     | Close                                   |
+| `Ctrl+Q`     | Disconnect and quit                     |
 
 From a terminal:
 

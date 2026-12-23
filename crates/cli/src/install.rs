@@ -116,12 +116,7 @@ fn copy_program(source: &Path, name: &str) -> Result<()> {
     if source.canonicalize()? == target.canonicalize().unwrap_or_default() {
         return Ok(());
     }
-    // A new file and a rename, so a desktop that is still open keeps working.
-    let temporary: PathBuf = target.with_extension("new");
-    fs::copy(source, &temporary)
-        .and_then(|_| fs::set_permissions(&temporary, fs::Permissions::from_mode(0o755)))
-        .and_then(|()| fs::rename(&temporary, &target))
-        .with_context(|| format!("install {}", target.display()))
+    replace(&target, 0o755, |new| fs::copy(source, new).map(drop))
 }
 
 fn write(path: &str, contents: &str) -> Result<()> {
@@ -129,7 +124,18 @@ fn write(path: &str, contents: &str) -> Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
-    fs::write(path, contents).with_context(|| format!("write {}", path.display()))
+    replace(path, 0o644, |new| fs::write(new, contents))
+}
+
+/// Puts a new file in the place of the old one instead of writing over it. A
+/// program that is still running keeps its own, and the folder's time changes:
+/// Plasma goes by that to notice a menu entry with other contents.
+fn replace(target: &Path, mode: u32, create: impl FnOnce(&Path) -> io::Result<()>) -> Result<()> {
+    let temporary: PathBuf = target.with_extension("new");
+    create(&temporary)
+        .and_then(|()| fs::set_permissions(&temporary, fs::Permissions::from_mode(mode)))
+        .and_then(|()| fs::rename(&temporary, target))
+        .with_context(|| format!("install {}", target.display()))
 }
 
 fn remove(path: impl AsRef<Path>) -> Result<()> {
@@ -157,5 +163,23 @@ mod tests {
     #[test]
     fn the_service_names_its_user() {
         assert!(service_unit(1000).contains("service --allow-user 1000\n"));
+    }
+
+    #[test]
+    fn a_replaced_file_changes_its_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("univpn.desktop");
+        fs::write(&path, "old").unwrap();
+        let long_ago = std::time::SystemTime::UNIX_EPOCH;
+        let modified = || fs::metadata(folder.path()).unwrap().modified().unwrap();
+        fs::File::open(folder.path())
+            .and_then(|it| it.set_modified(long_ago))
+            .unwrap();
+        assert_eq!(modified(), long_ago);
+
+        write(path.to_str().unwrap(), "new").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+        assert!(modified() > long_ago);
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
     }
 }

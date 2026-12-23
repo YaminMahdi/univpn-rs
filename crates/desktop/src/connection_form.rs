@@ -4,17 +4,17 @@ use gpui_kit::{
     Context, Entity, EventEmitter, IntoElement, PathPromptOptions, Render, SharedString,
     Subscription, Window,
     component::{
-        ActiveTheme as _, StyledExt as _,
+        ActiveTheme as _, Sizable as _,
         button::{Button, ButtonVariants as _},
         checkbox::Checkbox,
         form::{Field, Form},
         h_flex,
         input::{Input, InputEvent, InputState},
+        scroll::ScrollableElement as _,
         v_flex,
     },
     div,
     prelude::*,
-    rems,
 };
 use univpn_core::profile::{Profile, ProfileError};
 use uuid::Uuid;
@@ -108,7 +108,7 @@ impl ConnectionForm {
         self.original.as_ref().map(|profile| profile.id)
     }
 
-    fn title(&self) -> SharedString {
+    pub fn title(&self) -> SharedString {
         match &self.original {
             Some(profile) => format!("Edit “{}”", profile.name).into(),
             None => "New connection".into(),
@@ -260,35 +260,24 @@ impl Render for ConnectionForm {
             .original
             .as_ref()
             .is_some_and(|profile| self.connections.read(cx).phase(profile.id).is_active());
-        v_flex()
-            .gap_6()
-            .p_6()
-            .max_w(rems(44.))
-            .child(
-                v_flex()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_xl()
-                            .font_semibold()
-                            .truncate()
-                            .child(self.title()),
-                    )
-                    .when(is_active, |this| {
-                        this.child(
-                            div()
-                                .text_sm()
-                                .text_color(cx.theme().muted_foreground)
-                                .child("Changes apply the next time you connect."),
-                        )
-                    }),
-            )
+        let fields = v_flex()
+            .gap_3()
+            .p_3()
+            .when(is_active, |this| {
+                this.child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child("Changes apply the next time you connect."),
+                )
+            })
             .children(
                 self.error(ErrorPlace::Form)
                     .map(|error| Notice::error("form-error", error)),
             )
             .child(
                 Form::new()
+                    .small()
                     .columns(4)
                     .child(
                         field("Name", ErrorPlace::Name)
@@ -323,6 +312,7 @@ impl Render for ConnectionForm {
                                     .child(
                                         Button::new("choose-certificate")
                                             .outline()
+                                            .small()
                                             .label("Choose…")
                                             .on_click(cx.listener(|this, _, window, cx| {
                                                 this.choose_certificate(window, cx);
@@ -368,21 +358,40 @@ impl Render for ConnectionForm {
                                         cx.notify();
                                     })),
                             ),
+                    ),
+            );
+        v_flex()
+            .size_full()
+            .child(
+                div().flex_1().min_h_0().child(
+                    div()
+                        .id("fields")
+                        .size_full()
+                        .overflow_y_scrollbar()
+                        .child(fields),
+                ),
+            )
+            .child(
+                h_flex()
+                    .flex_shrink_0()
+                    .justify_end()
+                    .gap_2()
+                    .p_3()
+                    .border_t_1()
+                    .border_color(cx.theme().border)
+                    .child(
+                        Button::new("cancel-form")
+                            .outline()
+                            .small()
+                            .label("Cancel")
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(FormEvent::Cancelled))),
                     )
-                    .footer(
-                        h_flex()
-                            .gap_2()
-                            .child(
-                                Button::new("cancel-form")
-                                    .outline()
-                                    .label("Cancel")
-                                    .on_click(
-                                        cx.listener(|_, _, _, cx| cx.emit(FormEvent::Cancelled)),
-                                    ),
-                            )
-                            .child(Button::new("save-form").primary().label("Save").on_click(
-                                cx.listener(|this, _, window, cx| this.save(window, cx)),
-                            )),
+                    .child(
+                        Button::new("save-form")
+                            .primary()
+                            .small()
+                            .label("Save")
+                            .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
                     ),
             )
     }

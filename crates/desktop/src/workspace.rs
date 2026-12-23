@@ -1,6 +1,6 @@
 use gpui_kit::{
     AnyElement, App, ClipboardItem, Context, Decorations, Entity, FocusHandle, IntoElement,
-    KeyBinding, ParentElement, Render, Subscription, Window,
+    KeyBinding, ParentElement, Render, SharedString, Subscription, Window,
     assets::IconName,
     component::{
         ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TitleBar, WindowExt as _,
@@ -9,18 +9,15 @@ use gpui_kit::{
             Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant,
             EmptyTitle,
         },
+        h_flex,
         menu::DropdownMenu as _,
         notification::Notification,
         scroll::ScrollableElement as _,
-        sidebar::{Sidebar, SidebarCollapsible, SidebarGroup, SidebarMenu, SidebarMenuItem},
-        spinner::Spinner,
         v_flex,
     },
     div,
     prelude::*,
-    rems,
 };
-use univpn_core::ipc::Phase;
 use uuid::Uuid;
 
 use crate::{
@@ -30,73 +27,57 @@ use crate::{
         UseLightAppearance,
     },
     connection_form::{ConnectionForm, FormEvent},
-    connection_view::ConnectionView,
+    connection_row::{self, ConnectionRow, EditRequested},
     connections::Connections,
     notice::Notice,
+    panel::Shape,
     preferences::{self, Appearance, Preferences},
     prompts,
     service::{self, Availability},
-    sidebar_section::SidebarSection,
 };
 
 gpui_kit::actions!(
     univpn,
-    [
-        NewConnection,
-        EditConnection,
-        DeleteConnection,
-        ToggleConnection,
-        ImportConnections,
-        CancelForm,
-    ]
+    [NewConnection, ImportConnections, ShowActivity, GoBack]
 );
 
 const CONTEXT: &str = "Workspace";
-const FORM_CONTEXT: &str = "ConnectionForm";
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("ctrl-n", NewConnection, Some(CONTEXT)),
-        KeyBinding::new("ctrl-e", EditConnection, Some(CONTEXT)),
-        KeyBinding::new("ctrl-enter", ToggleConnection, Some(CONTEXT)),
-        KeyBinding::new("escape", CancelForm, Some(FORM_CONTEXT)),
+        KeyBinding::new("escape", GoBack, Some(CONTEXT)),
     ]);
+    connection_row::bind_keys(cx);
 }
 
-/// The window's content: every connection beside the one being worked with.
+/// The window's content: every connection, or one page that covers them.
 pub struct Workspace {
     connections: Entity<Connections>,
+    shape: Shape,
+    rows: Vec<Entity<ConnectionRow>>,
     page: Page,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
 
 enum Page {
-    /// There are no connections yet.
-    Welcome,
-    Connection(Entity<ConnectionView>),
+    Connections,
     Activity(Entity<ActivityView>),
     Form {
         form: Entity<ConnectionForm>,
-        /// The connection to return to.
-        from: Option<Uuid>,
         _events: Subscription,
     },
-}
-
-/// A place in the sidebar.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Destination {
-    Connection(Uuid),
-    Activity,
 }
 
 impl Workspace {
     pub fn new(
         connections: Entity<Connections>,
+        shape: Shape,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        shape.prepare(window);
         let subscriptions = vec![
             cx.observe_in(&connections, window, |this, _, window, cx| {
                 this.connections_changed(window, cx);
@@ -106,15 +87,7 @@ impl Workspace {
                     .appearance
                     .apply(Some(window), cx);
             }),
-            cx.observe_window_activation(window, |this, window, cx| {
-                if window.is_window_active() {
-                    // The command line may have changed them meanwhile.
-                    this.connections.update(cx, |connections, cx| {
-                        connections.reload();
-                        cx.notify();
-                    });
-                }
-            }),
+            cx.observe_window_activation(window, Self::activation_changed),
         ];
         cx.on_focus_lost(window, Self::take_focus).detach();
         // The desktop's close button asks about unsaved changes too.
@@ -128,26 +101,37 @@ impl Workspace {
             .apply(Some(window), cx);
         let mut this = Self {
             connections,
-            page: Page::Welcome,
+            shape,
+            rows: Vec::new(),
+            page: Page::Connections,
             focus: cx.focus_handle(),
             _subscriptions: subscriptions,
         };
-        this.open_default(window, cx);
+        this.update_rows(window, cx);
+        this.take_focus(window, cx);
         // A question raised before there was a window.
         cx.defer_in(window, Self::connections_changed);
         this
     }
 
-    fn connections_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let is_gone = |id: Uuid| self.connections.read(cx).profile(id).is_none();
-        let must_leave = match &self.page {
-            Page::Welcome => !self.connections.read(cx).profiles().is_empty(),
-            Page::Connection(view) => is_gone(view.read(cx).profile()),
-            Page::Activity(_) | Page::Form { .. } => false,
-        };
-        if must_leave {
-            self.open_default(window, cx);
+    fn activation_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if window.is_window_active() {
+            // The command line may have changed them meanwhile.
+            self.connections.update(cx, |connections, cx| {
+                connections.reload();
+                cx.notify();
+            });
+        } else if self.shape == Shape::Panel
+            && !matches!(self.page, Page::Form { .. })
+            && !window.has_active_dialog(cx)
+        {
+            // Forms and questions stay: people look things up elsewhere.
+            window.remove_window();
         }
+    }
+
+    fn connections_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.update_rows(window, cx);
         let question = self.connections.update(cx, |it, _| it.take_question());
         if let Some(question) = question {
             prompts::ask(question, &self.connections, window, cx);
@@ -155,48 +139,68 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Opens the connection in use, or else the last tried or the first one.
-    fn open_default(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let connections = self.connections.read(cx);
-        let active = connections.active().map(|active| active.profile);
-        let id = [active, connections.last_tried()]
+    /// Matches the rows to the saved connections, keeping those still there.
+    fn update_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let ids: Vec<_> = self
+            .connections
+            .read(cx)
+            .profiles()
+            .iter()
+            .map(|profile| profile.id)
+            .collect();
+        self.rows = ids
             .into_iter()
-            .flatten()
-            .find(|id| connections.profile(*id).is_some())
-            .or_else(|| Some(connections.profiles().first()?.id));
-        match id {
-            Some(id) => self.open(Destination::Connection(id), window, cx),
-            None => {
-                self.page = Page::Welcome;
-                self.focus.focus(window, cx);
-                cx.notify();
-            }
-        }
+            .map(|id| match self.row(id, cx) {
+                Some(row) => row.clone(),
+                None => {
+                    let row = cx.new(|cx| ConnectionRow::new(self.connections.clone(), id, cx));
+                    cx.subscribe_in(
+                        &row,
+                        window,
+                        |this, _, event: &EditRequested, window, cx| {
+                            this.open_form(Some(event.0), window, cx);
+                        },
+                    )
+                    .detach();
+                    row
+                }
+            })
+            .collect();
     }
 
-    fn open(&mut self, destination: Destination, window: &mut Window, cx: &mut Context<Self>) {
-        let connections = self.connections.clone();
-        match destination {
-            Destination::Connection(id) => {
-                let view = cx.new(|cx| ConnectionView::new(connections, id, cx));
-                view.read(cx).toggle_focus().clone().focus(window, cx);
-                self.page = Page::Connection(view);
-            }
-            Destination::Activity => {
-                self.page = Page::Activity(cx.new(|cx| ActivityView::new(connections, cx)));
-                self.focus.focus(window, cx);
-            }
-        }
-        cx.notify();
+    fn row(&self, id: Uuid, cx: &App) -> Option<&Entity<ConnectionRow>> {
+        self.rows.iter().find(|row| row.read(cx).profile() == id)
     }
 
     /// Commands follow the focus, so without one none would arrive here. That
     /// happens when the focused control disappears, as with a closed dialog.
     fn take_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match &self.page {
-            Page::Connection(view) => view.read(cx).toggle_focus().clone().focus(window, cx),
-            _ => self.focus.focus(window, cx),
+        let connections = self.connections.read(cx);
+        // The connection in use, or else the last tried or the first one.
+        let row = [
+            connections.active().map(|active| active.profile),
+            connections.last_tried(),
+        ]
+        .into_iter()
+        .flatten()
+        .find_map(|id| self.row(id, cx))
+        .or(self.rows.first())
+        .filter(|_| matches!(self.page, Page::Connections));
+        match row {
+            Some(row) => row.read(cx).toggle_focus().clone().focus(window, cx),
+            None => self.focus.focus(window, cx),
         }
+    }
+
+    /// Returns to the connections, to the one given if it is there.
+    fn open_connections(&mut self, id: Option<Uuid>, window: &mut Window, cx: &mut Context<Self>) {
+        self.page = Page::Connections;
+        self.update_rows(window, cx);
+        match id.and_then(|id| self.row(id, cx)) {
+            Some(row) => row.read(cx).toggle_focus().clone().focus(window, cx),
+            None => self.take_focus(window, cx),
+        }
+        cx.notify();
     }
 
     /// Does `leave` at once, or after asking if a form would lose changes.
@@ -220,44 +224,16 @@ impl Workspace {
         prompts::confirm_discard(discard, window, cx);
     }
 
-    fn go(&mut self, destination: Destination, window: &mut Window, cx: &mut Context<Self>) {
-        if self.destination(cx) == Some(destination) && !matches!(self.page, Page::Form { .. }) {
-            return;
-        }
-        self.leave(window, cx, move |this, window, cx| {
-            this.open(destination, window, cx)
-        });
-    }
-
-    /// The sidebar row that stands for the current page.
-    fn destination(&self, cx: &App) -> Option<Destination> {
-        match &self.page {
-            Page::Welcome => None,
-            Page::Connection(view) => Some(Destination::Connection(view.read(cx).profile())),
-            Page::Activity(_) => Some(Destination::Activity),
-            Page::Form { form, .. } => form.read(cx).editing().map(Destination::Connection),
-        }
-    }
-
-    fn selected(&self, cx: &App) -> Option<Uuid> {
-        match self.destination(cx)? {
-            Destination::Connection(id) => Some(id),
-            Destination::Activity => None,
-        }
-    }
-
     fn open_form(&mut self, id: Option<Uuid>, window: &mut Window, cx: &mut Context<Self>) {
-        let from = self.selected(cx);
         let original = id.and_then(|id| self.connections.read(cx).profile(id).cloned());
         let connections = self.connections.clone();
         let form = cx.new(|cx| ConnectionForm::new(connections, original, window, cx));
         let events = cx.subscribe_in(&form, window, |this, _, event, window, cx| match event {
-            FormEvent::Saved(id) => this.open(Destination::Connection(*id), window, cx),
-            FormEvent::Cancelled => this.cancel_form(&CancelForm, window, cx),
+            FormEvent::Saved(id) => this.open_connections(Some(*id), window, cx),
+            FormEvent::Cancelled => this.go_back(&GoBack, window, cx),
         });
         self.page = Page::Form {
             form,
-            from,
             _events: events,
         };
         cx.notify();
@@ -265,51 +241,44 @@ impl Workspace {
 
     // Commands
 
+    /// The tray icon was clicked while this was open.
+    pub fn tray_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.shape == Shape::Window && !window.is_window_active() {
+            // It may be behind other windows.
+            window.activate_window();
+        } else if !window.has_active_dialog(cx) {
+            // A question stays until it is answered.
+            self.close_window(&CloseWindow, window, cx);
+        }
+    }
+
     fn new_connection(&mut self, _: &NewConnection, window: &mut Window, cx: &mut Context<Self>) {
         self.leave(window, cx, |this, window, cx| {
             this.open_form(None, window, cx)
         });
     }
 
-    fn edit_connection(&mut self, _: &EditConnection, window: &mut Window, cx: &mut Context<Self>) {
-        if let (Page::Connection(_), Some(id)) = (&self.page, self.selected(cx)) {
-            self.open_form(Some(id), window, cx);
-        }
-    }
-
-    fn cancel_form(&mut self, _: &CancelForm, window: &mut Window, cx: &mut Context<Self>) {
-        let Page::Form { from, .. } = &self.page else {
-            return;
-        };
-        let from = *from;
-        self.leave(window, cx, move |this, window, cx| match from {
-            Some(id) => this.open(Destination::Connection(id), window, cx),
-            None => this.open_default(window, cx),
+    fn show_activity(&mut self, _: &ShowActivity, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave(window, cx, |this, window, cx| {
+            let connections = this.connections.clone();
+            this.page = Page::Activity(cx.new(|cx| ActivityView::new(connections, cx)));
+            this.focus.focus(window, cx);
+            cx.notify();
         });
     }
 
-    fn delete_connection(
-        &mut self,
-        _: &DeleteConnection,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(id) = self.selected(cx) {
-            prompts::confirm_delete(id, &self.connections, window, cx);
+    fn go_back(&mut self, _: &GoBack, window: &mut Window, cx: &mut Context<Self>) {
+        match &self.page {
+            Page::Connections if self.shape == Shape::Panel => window.remove_window(),
+            Page::Connections => {}
+            Page::Activity(_) => self.open_connections(None, window, cx),
+            Page::Form { form, .. } => {
+                let id = form.read(cx).editing();
+                self.leave(window, cx, move |this, window, cx| {
+                    this.open_connections(id, window, cx);
+                });
+            }
         }
-    }
-
-    fn toggle_connection(&mut self, _: &ToggleConnection, _: &mut Window, cx: &mut Context<Self>) {
-        let (Page::Connection(_), Some(id)) = (&self.page, self.selected(cx)) else {
-            return;
-        };
-        self.connections
-            .update(cx, |connections, cx| match connections.phase(id) {
-                Phase::Disconnected if connections.availability() != Availability::Online => {}
-                Phase::Disconnected => connections.connect(id, cx),
-                Phase::Disconnecting => {}
-                _ => connections.disconnect(cx),
-            });
     }
 
     fn import_connections(
@@ -325,7 +294,7 @@ impl Workspace {
                     "No other connections of the original UniVPN client were found.",
                 ),
                 Ok([first, ..]) => {
-                    return this.open(Destination::Connection(*first), window, cx);
+                    return this.open_connections(Some(*first), window, cx);
                 }
                 Err(error) => Notification::error(error.to_string()),
             };
@@ -349,8 +318,6 @@ impl Workspace {
         self.leave(window, cx, |_, window, _| window.remove_window());
     }
 
-    // Presentation
-
     /// A title bar for desktops that leave it to the application.
     fn render_title_bar(cx: &Context<Self>) -> impl IntoElement + use<> {
         TitleBar::new()
@@ -366,12 +333,12 @@ impl Workspace {
             .ghost()
             .small()
             .icon(IconName::Menu)
-            .label("Menu")
-            .dropdown_menu_with_anchor(gpui_kit::Anchor::BottomLeft, move |menu, window, cx| {
+            .accessibility_label("Main menu")
+            .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, window, cx| {
                 let appearance = cx.global::<Preferences>().appearance;
                 let is = move |other| appearance == other;
                 menu.accessibility_label("Main menu")
-                    .menu("New connection", Box::new(NewConnection))
+                    .menu("Activity", Box::new(ShowActivity))
                     .menu("Import connections", Box::new(ImportConnections))
                     .separator()
                     .submenu("Appearance", window, cx, move |menu, _, _| {
@@ -397,7 +364,6 @@ impl Workspace {
                         Box::new(ToggleStartAtLogin),
                     )
                     .separator()
-                    .menu("Close window", Box::new(CloseWindow))
                     .menu(
                         if is_active {
                             "Disconnect and quit"
@@ -409,62 +375,60 @@ impl Workspace {
             })
     }
 
-    fn render_sidebar(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let connections = self.connections.read(cx);
-        let destination = self.destination(cx);
-        let row = |target: Destination, item: SidebarMenuItem| {
-            item.active(destination == Some(target))
-                .on_click(cx.listener(move |this, _, window, cx| this.go(target, window, cx)))
+    fn render_header(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let title: SharedString = match &self.page {
+            Page::Connections => "UniVPN".into(),
+            Page::Activity(_) => "Activity".into(),
+            Page::Form { form, .. } => form.read(cx).title(),
         };
-        let items: Vec<_> = connections
-            .profiles()
-            .iter()
-            .map(|profile| {
-                let phase = connections.phase(profile.id);
-                let item = SidebarMenuItem::new(profile.name.clone())
-                    .id(profile.id.to_string())
-                    .icon(connection_icon(phase, cx))
-                    .when(phase.is_active(), |item| {
-                        item.accessibility_label(format!("{}, {}", profile.name, phase.label()))
-                    })
-                    .when(is_changing(phase), |item| {
-                        item.suffix(|_, _| Spinner::new().xsmall())
-                    });
-                row(Destination::Connection(profile.id), item)
+        h_flex()
+            .h_11()
+            .flex_shrink_0()
+            .gap_1()
+            .px_3()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .when(matches!(self.page, Page::Activity(_)), |this| {
+                this.child(
+                    Button::new("back")
+                        .ghost()
+                        .small()
+                        .icon(IconName::ArrowLeft)
+                        .accessibility_label("Back")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.go_back(&GoBack, window, cx);
+                        })),
+                )
             })
-            .collect();
-        Sidebar::new("sidebar")
-            .collapsible(SidebarCollapsible::None)
-            .w(rems(14.))
-            .child(SidebarSection(
-                SidebarGroup::new("Connections")
-                    .suffix(|_, _| {
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_sm()
+                    .font_semibold()
+                    .child(title),
+            )
+            .map(|this| match &self.page {
+                Page::Connections => this
+                    .child(
                         Button::new("new-connection")
                             .ghost()
-                            .xsmall()
+                            .small()
                             .icon(IconName::Plus)
                             .accessibility_label("New connection")
                             .tooltip_with_action("New connection", &NewConnection, Some(CONTEXT))
-                            .on_click(|_, window, cx| {
-                                window.dispatch_action(Box::new(NewConnection), cx);
-                            })
-                    })
-                    .child(SidebarMenu::new().children(items)),
-            ))
-            .child(SidebarSection(
-                SidebarGroup::new("Service").child(
-                    SidebarMenu::new().child(row(
-                        Destination::Activity,
-                        SidebarMenuItem::new("Activity")
-                            .id("activity")
-                            .icon(IconName::Activity),
-                    )),
-                ),
-            ))
-            .footer(self.render_main_menu(cx))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.new_connection(&NewConnection, window, cx);
+                            })),
+                    )
+                    .child(self.render_main_menu(cx)),
+                Page::Activity(view) => this.child(ActivityView::render_copy_button(view, cx)),
+                Page::Form { .. } => this,
+            })
     }
 
-    fn render_service_notice(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+    fn render_service_notice(&self, cx: &Context<Self>) -> Option<Notice> {
         let notice = match self.connections.read(cx).availability() {
             Availability::Unknown | Availability::Online => return None,
             Availability::Stopped => Notice::warning(
@@ -474,7 +438,7 @@ impl Workspace {
             .action(
                 Button::new("start-service")
                     .outline()
-                    .small()
+                    .xsmall()
                     .label("Start service")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.connections.update(cx, |it, cx| it.start_service(cx));
@@ -488,7 +452,7 @@ impl Workspace {
             .action(
                 Button::new("copy-install-command")
                     .outline()
-                    .small()
+                    .xsmall()
                     .label("Copy install command")
                     .on_click(|_, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(service::install_command()))
@@ -500,45 +464,47 @@ impl Workspace {
                  your account, run “sudo univpn install”.",
             ),
         };
-        Some(div().px_6().pt_6().max_w(rems(44.)).child(notice))
+        Some(notice)
     }
 
-    fn render_page(&self) -> AnyElement {
-        let scrolling = |content: AnyElement| {
-            div()
-                .id("page")
-                .size_full()
-                .overflow_y_scrollbar()
-                .child(content)
-                .into_any_element()
-        };
+    fn render_connections(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let store_error = self.connections.read(cx).store_error().cloned();
+        let notices: Vec<_> = self
+            .render_service_notice(cx)
+            .into_iter()
+            .chain(store_error.map(|error| Notice::error("store-notice", error)))
+            .collect();
+        v_flex()
+            .size_full()
+            .when(!notices.is_empty(), |this| {
+                this.child(v_flex().flex_shrink_0().gap_2().p_3().children(notices))
+            })
+            .child(div().flex_1().min_h_0().map(|this| {
+                if self.rows.is_empty() {
+                    this.child(render_welcome())
+                } else {
+                    this.child(
+                        div()
+                            .id("connections")
+                            .size_full()
+                            .overflow_y_scrollbar()
+                            .child(v_flex().children(self.rows.iter().cloned())),
+                    )
+                }
+            }))
+    }
+
+    fn render_page(&self, cx: &Context<Self>) -> AnyElement {
         match &self.page {
-            Page::Welcome => render_welcome().into_any_element(),
+            Page::Connections => self.render_connections(cx).into_any_element(),
             Page::Activity(view) => view.clone().into_any_element(),
-            Page::Connection(view) => scrolling(view.clone().into_any_element()),
-            Page::Form { form, .. } => scrolling(
-                div()
-                    .key_context(FORM_CONTEXT)
-                    .child(form.clone())
-                    .into_any_element(),
-            ),
+            Page::Form { form, .. } => form.clone().into_any_element(),
         }
     }
 }
 
-fn is_changing(phase: Phase) -> bool {
-    !matches!(phase, Phase::Connected | Phase::Disconnected)
-}
-
-fn connection_icon(phase: Phase, cx: &App) -> Icon {
-    match phase {
-        Phase::Connected => Icon::new(IconName::ShieldCheck).text_color(cx.theme().success),
-        _ => Icon::new(IconName::Shield),
-    }
-}
-
 fn render_welcome() -> impl IntoElement {
-    v_flex().size_full().justify_center().pb_16().child(Empty::new()
+    v_flex().size_full().justify_center().pb_8().child(Empty::new()
         .header(
             EmptyHeader::new()
                 .media(
@@ -560,6 +526,7 @@ fn render_welcome() -> impl IntoElement {
                 .child(
                     Button::new("welcome-new")
                         .primary()
+                        .small()
                         .label("New connection")
                         .on_click(|_, window, cx| {
                             window.dispatch_action(Box::new(NewConnection), cx);
@@ -568,6 +535,7 @@ fn render_welcome() -> impl IntoElement {
                 .child(
                     Button::new("welcome-import")
                         .outline()
+                        .small()
                         .label("Import")
                         .on_click(|_, window, cx| {
                             window.dispatch_action(Box::new(ImportConnections), cx);
@@ -578,45 +546,20 @@ fn render_welcome() -> impl IntoElement {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let store_error = self.connections.read(cx).store_error().cloned();
+        let has_title_bar = self.shape == Shape::Window
+            && matches!(window.window_decorations(), Decorations::Client { .. });
         v_flex()
             .size_full()
             .track_focus(&self.focus)
             .key_context(CONTEXT)
-            .bg(cx.theme().background)
-            .text_color(cx.theme().foreground)
             .on_action(cx.listener(Self::new_connection))
-            .on_action(cx.listener(Self::edit_connection))
-            .on_action(cx.listener(Self::delete_connection))
-            .on_action(cx.listener(Self::toggle_connection))
             .on_action(cx.listener(Self::import_connections))
-            .on_action(cx.listener(Self::cancel_form))
+            .on_action(cx.listener(Self::show_activity))
+            .on_action(cx.listener(Self::go_back))
             .on_action(cx.listener(Self::toggle_start_at_login))
             .on_action(cx.listener(Self::close_window))
-            .when(
-                matches!(window.window_decorations(), Decorations::Client { .. }),
-                |this| this.child(Self::render_title_bar(cx)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .child(self.render_sidebar(cx))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .children(self.render_service_notice(cx))
-                            .children(store_error.map(|error| {
-                                div()
-                                    .px_6()
-                                    .pt_6()
-                                    .max_w(rems(44.))
-                                    .child(Notice::error("store-notice", error))
-                            }))
-                            .child(div().flex_1().min_h_0().child(self.render_page())),
-                    ),
-            )
+            .when(has_title_bar, |this| this.child(Self::render_title_bar(cx)))
+            .child(self.render_header(cx))
+            .child(div().flex_1().min_h_0().child(self.render_page(cx)))
     }
 }

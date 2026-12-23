@@ -6,6 +6,7 @@ use directories::BaseDirs;
 use gpui_kit::{
     App, Window,
     component::{Theme, ThemeMode},
+    px,
 };
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +28,7 @@ impl Appearance {
             Self::Light => Theme::change(ThemeMode::Light, window, cx),
             Self::Dark => Theme::change(ThemeMode::Dark, window, cx),
         }
+        Theme::global_mut(cx).window_radius = px(12.);
     }
 }
 
@@ -34,6 +36,8 @@ impl Appearance {
 #[serde(default)]
 pub struct Preferences {
     pub appearance: Appearance,
+    /// Where the tray icon was last clicked, for a panel opened without it.
+    pub tray_icon: Option<[i32; 2]>,
 }
 
 impl Preferences {

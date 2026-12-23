@@ -14,6 +14,8 @@ use uuid::Uuid;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Show,
+    /// The icon was clicked, at this place on the desktop.
+    Toggle([i32; 2]),
     Connect(Uuid),
     Disconnect,
     Quit,
@@ -111,8 +113,8 @@ impl ksni::Tray for Item {
         }
     }
 
-    fn activate(&mut self, _x: i32, _y: i32) {
-        self.send(Command::Show);
+    fn activate(&mut self, x: i32, y: i32) {
+        self.send(Command::Toggle([x, y]));
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {

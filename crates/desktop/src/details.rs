@@ -14,13 +14,14 @@ pub fn details<const N: usize>(
         .columns(1)
         .label_width(label_width)
         .bordered(false)
-        .large();
+        .small();
     let list = facts.into_iter().fold(list, |list, (name, value)| {
         let name = div()
+            .text_xs()
             .text_color(cx.theme().muted_foreground)
             .child(name)
             .into_any_element();
         list.item(name, value, 1)
     });
-    div().text_sm().child(list)
+    div().text_xs().child(list)
 }

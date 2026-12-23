@@ -367,6 +367,17 @@ impl Connections {
         cx.notify();
     }
 
+    /// Gives up on an attempt whose question went away with its window.
+    pub fn window_closed(&mut self, cx: &mut Context<Self>) {
+        let is_asking = self
+            .attempt
+            .as_ref()
+            .is_some_and(|attempt| matches!(attempt.stage, Stage::Asking));
+        if is_asking && self.question.is_none() {
+            self.cancel(cx);
+        }
+    }
+
     /// Asks the question that belongs to a problem again.
     pub fn review(&mut self, id: Uuid, cx: &mut Context<Self>) {
         let question = match self.problem(id) {

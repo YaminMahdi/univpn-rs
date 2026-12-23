@@ -2,7 +2,7 @@
 //! or cancels the attempt it belongs to.
 
 use gpui_kit::{
-    App, Context, Entity, IntoElement, ParentElement as _, Render, SharedString, Window,
+    App, Context, Entity, IntoElement, ParentElement as _, Pixels, Render, SharedString, Window,
     component::{
         ActiveTheme as _, WindowExt as _,
         button::{Button, ButtonVariant, ButtonVariants as _},
@@ -27,6 +27,9 @@ use crate::{
     details::details,
     format,
 };
+
+/// Leaves a margin on both sides of the panel.
+const WIDTH: Pixels = px(328.);
 
 pub fn ask(
     question: Question,
@@ -137,7 +140,9 @@ fn ask_password(
         };
         dialog
             .title(title.clone())
-            .w(px(400.))
+            .w(WIDTH)
+            // The title needs the room, and Cancel does the same.
+            .close_button(false)
             .child(prompt)
             .footer(footer("Connect", ButtonVariant::Primary))
             .on_ok(answer)
@@ -180,7 +185,9 @@ fn ask_trust(
         let fingerprint = certificate.fingerprint;
         dialog
             .title(title.clone())
-            .w(px(520.))
+            .w(WIDTH)
+            // The title needs the room, and Cancel does the same.
+            .close_button(false)
             .child(
                 v_flex()
                     .gap_4()
@@ -207,8 +214,9 @@ fn ask_trust(
 
 fn render_certificate(certificate: &ServerCertificate, cx: &App) -> impl IntoElement + use<> {
     let fingerprint = certificate.fingerprint.to_string();
-    // Two even lines are easier to compare than one broken anywhere.
-    let (first, second) = fingerprint.split_at(fingerprint.len() / 2 + 1);
+    // Even lines that fit the panel are easier to compare than one broken anywhere.
+    let bytes: Vec<&str> = fingerprint.split(':').collect();
+    let lines = bytes.chunks(8).map(|line| line.join(":"));
     let fingerprint_row = h_flex()
         .items_start()
         .gap_2()
@@ -216,8 +224,7 @@ fn render_certificate(certificate: &ServerCertificate, cx: &App) -> impl IntoEle
             v_flex()
                 .font_family(cx.theme().mono_font_family.clone())
                 .text_xs()
-                .child(SharedString::from(first.to_owned()))
-                .child(SharedString::from(second.to_owned())),
+                .children(lines.map(SharedString::from)),
         )
         .child(
             Clipboard::new("copy-fingerprint")

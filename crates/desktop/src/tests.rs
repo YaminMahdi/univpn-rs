@@ -22,11 +22,13 @@ use univpn_core::{
 };
 
 use crate::{
-    application,
+    application::{self, Application},
     connections::{Connections, Notice},
+    panel::Shape,
     passwords::Passwords,
     preferences::Preferences,
     service::{Availability, Update},
+    tray::Command,
     workspace::Workspace,
 };
 
@@ -40,6 +42,10 @@ struct Bench {
 
 impl Bench {
     async fn new(profiles: &[Profile], cx: &mut TestAppContext) -> Self {
+        Self::shaped(Shape::Window, profiles, cx).await
+    }
+
+    async fn shaped(shape: Shape, profiles: &[Profile], cx: &mut TestAppContext) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let socket = folder.path().join("service.sock");
         let service = UnixListener::bind(&socket).unwrap();
@@ -60,15 +66,15 @@ impl Bench {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                 Default::default(),
-                size(px(860.), px(600.)),
+                size(px(360.), px(480.)),
             ))),
             ..Default::default()
         };
         let state = connections.clone();
         let (window, _) = cx
             .update(|cx| {
-                gpui_kit::open_window(options, cx, |window, cx| {
-                    cx.new(|cx| Workspace::new(state, window, cx))
+                gpui_kit::open_window(options, cx, move |window, cx| {
+                    cx.new(|cx| Workspace::new(state, shape, window, cx))
                 })
             })
             .await
@@ -422,7 +428,7 @@ async fn deleting_ends_the_connection_and_forgets_its_password(cx: &mut TestAppC
     bench.reports(status(&office, Phase::Connected, None), cx);
 
     bench.ui(cx, |window, cx| {
-        window.dispatch_action(Box::new(crate::workspace::DeleteConnection), cx);
+        window.dispatch_action(Box::new(crate::connection_row::DeleteConnection), cx);
     });
     assert!(bench.has_dialog(cx));
     assert_eq!(bench.saved().len(), 1);
@@ -449,4 +455,92 @@ async fn nothing_connects_while_the_service_is_stopped(cx: &mut TestAppContext) 
         window.press("ctrl-enter", cx);
     });
     assert!(bench.request().is_none());
+}
+
+#[gpui_kit::test]
+async fn the_tray_icon_opens_and_closes_the_window(cx: &mut TestAppContext) {
+    let bench = Bench::new(&[office()], cx).await;
+    cx.update_window(bench.window, |_, window, _| window.remove_window())
+        .unwrap();
+    let (_commands, received) = async_channel::unbounded();
+    let connections = bench.connections.clone();
+    let application = cx.update(|cx| {
+        let application = cx.new(|cx| Application::new(connections, None, received, cx));
+        Application::handle_actions(&application, cx);
+        application
+    });
+    let click = |cx: &mut TestAppContext| {
+        // Without a place: that would be saved.
+        application.update(cx, |it, cx| it.run(Command::Toggle([0, 0]), cx));
+        cx.run_until_parked();
+        cx.windows().len()
+    };
+    assert_eq!(click(cx), 1);
+    cx.update_window(cx.windows()[0], |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(click(cx), 0);
+    assert_eq!(click(cx), 0, "part of the click that closed it");
+    std::thread::sleep(application::SAME_CLICK);
+    assert_eq!(click(cx), 1);
+}
+
+#[gpui_kit::test]
+async fn the_panel_goes_away_unless_something_is_being_entered(cx: &mut TestAppContext) {
+    let bench = Bench::shaped(Shape::Panel, &[office()], cx).await;
+    let work_elsewhere = |cx: &mut TestAppContext| {
+        cx.update_window(bench.window, |_, window, _| window.activate_window())
+            .unwrap();
+        cx.run_until_parked();
+        gpui_kit::VisualTestContext::from_window(bench.window, cx).deactivate_window();
+        cx.run_until_parked();
+    };
+    bench.ui(cx, |window, cx| window.press("ctrl-n", cx));
+    work_elsewhere(cx);
+    assert_eq!(cx.windows().len(), 1);
+    bench.ui(cx, |window, cx| window.press("escape", cx));
+    work_elsewhere(cx);
+    assert_eq!(cx.windows().len(), 0);
+}
+
+#[gpui_kit::test]
+async fn each_connection_has_its_own_commands(cx: &mut TestAppContext) {
+    let (office, lab) = (office(), Profile::new("Lab", "lab.example.org"));
+    let bench = Bench::new(&[office.clone(), lab.clone()], cx).await;
+    bench.reports(status(&office, Phase::Connected, None), cx);
+    bench.ui(cx, |window, cx| {
+        let toggle = |window: &mut Window, profile: &Profile| {
+            let toggle = window.within(profile.id).find("toggle-connection");
+            toggle.label().map(str::to_owned)
+        };
+        assert_eq!(toggle(window, &office).as_deref(), Some("Disconnect"));
+        assert_eq!(toggle(window, &lab).as_deref(), Some("Connect"));
+        window.within(lab.id).click("toggle-connection", cx);
+    });
+    assert_eq!(bench.connect_request().gateway, "lab.example.org");
+    // The shortcut follows the focus, which the click moved.
+    bench.ui(cx, |window, cx| window.press("ctrl-e", cx));
+    bench.ui(cx, |window, cx| window.press("end", cx));
+    bench.ui(cx, |window, cx| window.input(" two", cx));
+    bench.ui(cx, |window, cx| window.press("enter", cx));
+    assert_eq!(bench.saved()[1].name, "Lab two");
+}
+
+#[gpui_kit::test]
+async fn escape_goes_back_and_then_away(cx: &mut TestAppContext) {
+    let bench = Bench::shaped(Shape::Panel, &[office()], cx).await;
+    bench.ui(cx, |window, cx| {
+        window.dispatch_action(Box::new(crate::workspace::ShowActivity), cx);
+    });
+    bench.ui(cx, |window, _| assert!(window.try_find("back").is_some()));
+    bench.ui(cx, |window, cx| window.press("escape", cx));
+    bench.ui(cx, |window, _| {
+        assert_eq!(window.find("toggle-connection").focused(), Some(true));
+    });
+    let press = |window: gpui_kit::AnyWindowHandle, cx: &mut TestAppContext| {
+        cx.simulate_keystrokes(window, "escape");
+        cx.run_until_parked();
+    };
+    press(bench.window, cx);
+    assert_eq!(cx.windows().len(), 0);
 }

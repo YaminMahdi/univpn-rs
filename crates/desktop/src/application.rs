@@ -1,14 +1,17 @@
 //! What lives longer than a window: the connections, the tray icon and the
 //! preferences.
 
-use std::cell::Cell;
+use std::{
+    cell::Cell,
+    time::{Duration, Instant},
+};
 
 use async_channel::Receiver;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Context, Entity, Global, KeyBinding, SystemNotification,
-    TaskExt as _, WindowBounds, WindowOptions,
-    component::{TitleBar, WindowExt as _, notification::Notification},
-    px, size,
+    Task, TaskExt as _,
+    component::{WindowExt as _, notification::Notification},
+    point, px,
 };
 use univpn_core::{
     ipc::{Phase, Request, socket_path},
@@ -18,6 +21,7 @@ use univpn_core::{
 use crate::{
     connections::{Connections, Notice},
     launch::Instance,
+    panel::{self, Shape},
     passwords::Passwords,
     preferences::{self, Appearance, Preferences},
     service,
@@ -39,11 +43,18 @@ gpui_kit::actions!(
 
 impl Global for Preferences {}
 
+/// Clicking the tray icon can take the focus from the panel and so close it
+/// before the click itself arrives. That click must not open it again.
+pub const SAME_CLICK: Duration = Duration::from_millis(300);
+
+type OpenWindow = (AnyWindowHandle, Entity<Workspace>);
+
 pub struct Application {
     connections: Entity<Connections>,
     tray: Option<Tray>,
-    window: Option<AnyWindowHandle>,
+    window: Option<OpenWindow>,
     is_opening: Cell<bool>,
+    closed: Option<Instant>,
 }
 
 /// Keeps the application alive while it has no window.
@@ -78,7 +89,7 @@ impl Application {
         cx.set_global(Running { _application: this });
     }
 
-    fn new(
+    pub fn new(
         connections: Entity<Connections>,
         tray: Option<Tray>,
         commands: Receiver<Command>,
@@ -99,12 +110,13 @@ impl Application {
             tray,
             window: None,
             is_opening: Cell::new(false),
+            closed: None,
         };
         this.update_tray(cx);
         this
     }
 
-    fn handle_actions(this: &Entity<Self>, cx: &mut App) {
+    pub fn handle_actions(this: &Entity<Self>, cx: &mut App) {
         let application = this.clone();
         cx.on_action(move |_: &Quit, cx| {
             application.update(cx, |this, cx| this.run(Command::Quit, cx));
@@ -114,20 +126,29 @@ impl Application {
         cx.on_action(|_: &UseDarkAppearance, cx| set_appearance(Appearance::Dark, cx));
         let application = this.downgrade();
         cx.on_window_closed(move |cx, _| {
-            let _ = application.update(cx, |this, cx| {
-                this.window = None;
-                if this.tray.is_none() {
-                    // The service keeps a connection up on its own.
-                    cx.quit();
-                }
+            let application = application.clone();
+            // The application itself can be what closes the window.
+            cx.defer(move |cx| {
+                let _ = application.update(cx, |this, cx| this.window_closed(cx));
             });
         })
         .detach();
     }
 
-    fn run(&mut self, command: Command, cx: &mut Context<Self>) {
+    fn window_closed(&mut self, cx: &mut Context<Self>) {
+        self.window = None;
+        self.closed = Some(Instant::now());
+        self.connections.update(cx, |it, cx| it.window_closed(cx));
+        if self.tray.is_none() {
+            // The service keeps a connection up on its own.
+            cx.quit();
+        }
+    }
+
+    pub fn run(&mut self, command: Command, cx: &mut Context<Self>) {
         match command {
             Command::Show => self.show(cx),
+            Command::Toggle(icon) => self.toggle(icon, cx),
             Command::Connect(id) => {
                 // It may ask something, which a hidden window would keep.
                 if self.window.is_some() {
@@ -160,9 +181,25 @@ impl Application {
         .detach();
     }
 
+    /// Opens the panel next to the clicked tray icon, or closes it.
+    fn toggle(&mut self, icon: [i32; 2], cx: &mut Context<Self>) {
+        // Trays that don't know the place send zeros.
+        if icon != [0, 0] {
+            change_preferences(|preferences| preferences.tray_icon = Some(icon), cx);
+        }
+        if let Some((window, workspace)) = &self.window {
+            let (window, workspace) = (*window, workspace.clone());
+            let _ = window.update(cx, |_, window, cx| {
+                workspace.update(cx, |workspace, cx| workspace.tray_clicked(window, cx));
+            });
+        } else if self.closed.is_none_or(|at| at.elapsed() > SAME_CLICK) {
+            self.show(cx);
+        }
+    }
+
     /// Brings the window to the front, opening it first if necessary.
     fn show(&mut self, cx: &mut Context<Self>) {
-        let activated = self.window.is_some_and(|window| {
+        let activated = self.window.as_ref().is_some_and(|(window, _)| {
             window
                 .update(cx, |_, window, _| window.activate_window())
                 .is_ok()
@@ -170,23 +207,23 @@ impl Application {
         if activated || self.is_opening.replace(true) {
             return;
         }
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::centered(None, size(px(860.), px(600.)), cx)),
-            window_min_size: Some(size(px(640.), px(440.))),
-            app_id: Some("univpn".into()),
-            ..TitleBar::window_options()
-        };
+        self.connections
+            .update(cx, |connections, _| connections.reload());
         let connections = self.connections.clone();
-        connections.update(cx, |connections, _| connections.reload());
-        let opening = gpui_kit::open_window(options, cx, move |window, cx| {
-            window.set_window_title("UniVPN");
-            cx.new(|cx| Workspace::new(connections, window, cx))
-        });
         cx.spawn(async move |this, cx| {
-            let opened = opening.await;
+            let mut opened = Err(anyhow::anyhow!("no window could be opened"));
+            for shape in [Shape::Panel, Shape::Window] {
+                let opening = cx.update(|cx| open(shape, connections.clone(), cx));
+                if let Some(opening) = opening {
+                    opened = opening.await;
+                }
+                if opened.is_ok() {
+                    break;
+                }
+            }
             this.update(cx, |this, _| {
                 this.is_opening.set(false);
-                this.window = opened.as_ref().ok().map(|(window, _)| *window);
+                this.window = opened.as_ref().ok().cloned();
             })?;
             opened.map(drop)
         })
@@ -205,7 +242,8 @@ impl Application {
     }
 
     fn announce(&mut self, notice: Notice, cx: &mut Context<Self>) {
-        let is_active = self.window.is_some_and(|window| {
+        let window = self.window.as_ref().map(|(window, _)| *window);
+        let is_active = window.is_some_and(|window| {
             window
                 .update(cx, |_, window, _| window.is_window_active())
                 .unwrap_or_default()
@@ -213,7 +251,7 @@ impl Application {
         let (title, message) = match notice {
             // The window already shows this next to the connection.
             Notice::Lost { .. } | Notice::NotConnected { .. } if is_active => return,
-            Notice::NotConnected { .. } if self.window.is_none() => return self.show(cx),
+            Notice::NotConnected { .. } if window.is_none() => return self.show(cx),
             Notice::NotConnected { name, reason } => (format!("“{name}” didn’t connect"), reason),
             Notice::Lost { name, reason } => (format!("“{name}” is disconnected"), reason),
             Notice::PasswordNotSaved(reason) => ("Couldn’t save the password".into(), reason),
@@ -222,7 +260,7 @@ impl Application {
             }
             Notice::ServiceNotStarted(reason) => ("Couldn’t start the service".into(), reason),
         };
-        if is_active && let Some(window) = self.window {
+        if is_active && let Some(window) = window {
             let _ = window.update(cx, |_, window, cx| {
                 window.push_notification(Notification::error(message).title(title), cx);
             });
@@ -254,12 +292,42 @@ impl Application {
     }
 }
 
+/// Starts opening a window, unless the display server can't show it anyway.
+fn open(
+    shape: Shape,
+    connections: Entity<Connections>,
+    cx: &mut App,
+) -> Option<Task<anyhow::Result<OpenWindow>>> {
+    if shape == Shape::Panel && !panel::may_attach(cx) {
+        return None;
+    }
+    let [x, y] = cx.global::<Preferences>().tray_icon.unwrap_or_default();
+    let icon = (x != 0 || y != 0).then(|| point(px(x as f32), px(y as f32)));
+    Some(gpui_kit::open_window(
+        shape.options(icon, cx),
+        cx,
+        move |window, cx| {
+            window.set_window_title("UniVPN");
+            cx.new(|cx| Workspace::new(connections, shape, window, cx))
+        },
+    ))
+}
+
 /// Applies an appearance to every window and remembers it.
 fn set_appearance(appearance: Appearance, cx: &mut App) {
-    let preferences = Preferences { appearance };
-    cx.set_global(preferences);
+    change_preferences(|preferences| preferences.appearance = appearance, cx);
     appearance.apply(None, cx);
     cx.refresh_windows();
+}
+
+fn change_preferences(change: impl FnOnce(&mut Preferences), cx: &mut App) {
+    let old = *cx.global::<Preferences>();
+    let mut preferences = old;
+    change(&mut preferences);
+    if preferences == old {
+        return;
+    }
+    cx.set_global(preferences);
     if let Err(error) = preferences.save() {
         eprintln!("Couldn’t save the preferences: {error}");
     }
