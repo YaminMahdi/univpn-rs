@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=UniVPN
+GenericName=VPN Client
+Comment=Connect to a UniVPN gateway
+Exec=/usr/local/bin/univpn-desktop
+Icon=univpn
+Terminal=false
+Categories=Network;
+Keywords=vpn;tunnel;network;ssl;
+StartupWMClass=univpn
+StartupNotify=true

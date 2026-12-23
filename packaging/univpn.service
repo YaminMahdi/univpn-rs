@@ -1,0 +1,31 @@
+[Unit]
+Description=UniVPN connection service
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/univpn service --allow-user @UID@
+Restart=on-failure
+RuntimeDirectory=univpn
+
+# Root is needed for the tunnel, its routes and /etc/resolv.conf only.
+CapabilityBoundingSet=CAP_NET_ADMIN
+DeviceAllow=/dev/net/tun rw
+LimitCORE=0
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectSystem=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

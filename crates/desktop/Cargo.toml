@@ -1,0 +1,31 @@
+[package]
+name = "univpn-desktop"
+description = "UniVPN desktop application"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# Scripted UI checks: see README.md.
+driver = ["gpui-kit/driver"]
+
+[dependencies]
+anyhow.workspace = true
+async-channel = "2.5"
+directories = "6"
+gpui-kit = "1.1"
+jiff = "1"
+ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
+serde.workspace = true
+toml = "0.9"
+univpn-core.workspace = true
+uuid = "1"
+
+[dev-dependencies]
+gpui-kit = { version = "1.1", features = ["test-support"] }
+serde_json.workspace = true
+tempfile = "3"
+
+[lints]
+workspace = true

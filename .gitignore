@@ -1,0 +1,8 @@
+target/
+
+# Never commit certificates or keys.
+*.p12
+*.pfx
+*.pem
+*.key
+*.log
