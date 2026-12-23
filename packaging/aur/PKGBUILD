@@ -1,0 +1,27 @@
+# Maintainer: Yamin Mahdi <yaminmahdi at users dot noreply dot github dot com>
+pkgname=univpn-rs-bin
+_pkgname=univpn-rs
+pkgver=0.1.1
+pkgrel=1
+pkgdesc="VPN client for UniVPN and Huawei SSL VPN gateways, written in Rust"
+arch=('x86_64')
+url="https://github.com/YaminMahdi/univpn-rs"
+license=('MIT')
+depends=('glibc' 'openssl-3' 'libxcb' 'libxkbcommon' 'libxkbcommon-x11' 'wayland' 'vulkan-icd-loader' 'systemd' 'hicolor-icon-theme')
+optdepends=('vulkan-driver: hardware-accelerated drawing of the window')
+provides=("$_pkgname")
+conflicts=("$_pkgname")
+install=$_pkgname.install
+options=('!strip' '!debug')
+source_x86_64=("$url/releases/download/v$pkgver/$_pkgname-$pkgver-$CARCH-linux.tar.gz")
+sha256sums_x86_64=('1c27adcf456dc8651976c02f78f878909893e31153b9a1e3ae270dbd51205f5b')
+
+package() {
+  cd "$_pkgname-$pkgver-$CARCH-linux"
+  install -Dm755 univpn univpn-desktop -t "$pkgdir/usr/bin/"
+  install -Dm644 univpn.desktop -t "$pkgdir/usr/share/applications/"
+  install -Dm644 icons/univpn-rs.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps/"
+  install -Dm644 icons/univpn-rs-*-symbolic.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/status/"
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
+  install -Dm644 README.md -t "$pkgdir/usr/share/doc/$pkgname/"
+}

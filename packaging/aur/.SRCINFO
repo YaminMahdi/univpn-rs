@@ -1,0 +1,26 @@
+pkgbase = univpn-rs-bin
+	pkgdesc = VPN client for UniVPN and Huawei SSL VPN gateways, written in Rust
+	pkgver = 0.1.1
+	pkgrel = 1
+	url = https://github.com/YaminMahdi/univpn-rs
+	install = univpn-rs.install
+	arch = x86_64
+	license = MIT
+	depends = glibc
+	depends = openssl-3
+	depends = libxcb
+	depends = libxkbcommon
+	depends = libxkbcommon-x11
+	depends = wayland
+	depends = vulkan-icd-loader
+	depends = systemd
+	depends = hicolor-icon-theme
+	optdepends = vulkan-driver: hardware-accelerated drawing of the window
+	provides = univpn-rs
+	conflicts = univpn-rs
+	options = !strip
+	options = !debug
+	source_x86_64 = https://github.com/YaminMahdi/univpn-rs/releases/download/v0.1.1/univpn-rs-0.1.1-x86_64-linux.tar.gz
+	sha256sums_x86_64 = 1c27adcf456dc8651976c02f78f878909893e31153b9a1e3ae270dbd51205f5b
+
+pkgname = univpn-rs-bin
