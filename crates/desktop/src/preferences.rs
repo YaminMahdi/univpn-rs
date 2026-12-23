@@ -75,6 +75,15 @@ pub fn set_starts_at_login(start: bool) -> io::Result<()> {
     }
 }
 
+/// Points an entry saved by an earlier version, perhaps from another
+/// folder, at this program.
+pub fn refresh_start_at_login() -> io::Result<()> {
+    match starts_at_login() {
+        true => set_starts_at_login(true),
+        false => Ok(()),
+    }
+}
+
 /// The menu entry, starting this program without a window.
 fn autostart_entry(program: &str) -> String {
     let quoted = program.replace('\\', "\\\\").replace('"', "\\\"");

@@ -37,6 +37,8 @@ fn main() -> anyhow::Result<()> {
     let Launch::First(instance) = launch::claim() else {
         return Ok(());
     };
+    // Not worth failing over: the entry is redone when it is next switched on.
+    preferences::refresh_start_at_login().ok();
     let store = univpn_core::profile::ProfileStore::open_default()?;
     gpui_kit::application()
         .with_assets(AppAssets)

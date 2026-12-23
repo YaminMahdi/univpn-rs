@@ -8279,7 +8279,7 @@ dependencies = [
 
 [[package]]
 name = "univpn"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -8299,7 +8299,7 @@ dependencies = [
 
 [[package]]
 name = "univpn-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "directories",
@@ -8323,7 +8323,7 @@ dependencies = [
 
 [[package]]
 name = "univpn-desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -8341,7 +8341,7 @@ dependencies = [
 
 [[package]]
 name = "univpn-mock-gateway"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",

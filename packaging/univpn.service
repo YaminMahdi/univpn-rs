@@ -3,7 +3,7 @@ Description=univpn-rs connection service
 After=network.target
 
 [Service]
-ExecStart=/usr/local/bin/univpn service --allow-user @UID@
+ExecStart=/usr/bin/univpn service --allow-user @UID@
 Restart=on-failure
 RuntimeDirectory=univpn
 

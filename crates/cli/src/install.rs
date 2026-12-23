@@ -9,13 +9,22 @@ use std::{
 
 use anyhow::{Context as _, Result, bail};
 
-const PROGRAMS: &str = "/usr/local/bin";
+// The same places a distribution package puts them, so `install` run from a
+// package changes nothing but the service.
+const PROGRAMS: &str = "/usr/bin";
 const SERVICE: &str = "/etc/systemd/system/univpn.service";
-const MENU_ENTRY: &str = "/usr/local/share/applications/univpn.desktop";
-const ICONS: &str = "/usr/local/share/icons/hicolor/scalable";
-/// Left by earlier versions: their icons, and an entry that starts the original
-/// client at login.
-const REPLACED: [&str; 6] = [
+const MENU_ENTRY: &str = "/usr/share/applications/univpn.desktop";
+const ICONS: &str = "/usr/share/icons/hicolor/scalable";
+/// Left by earlier versions: their copies under /usr/local, their icons, and
+/// an entry that starts the original client at login.
+const REPLACED: [&str; 13] = [
+    "/usr/local/bin/univpn",
+    "/usr/local/bin/univpn-desktop",
+    "/usr/local/share/applications/univpn.desktop",
+    "/usr/local/share/icons/hicolor/scalable/apps/univpn-rs.svg",
+    "/usr/local/share/icons/hicolor/scalable/status/univpn-rs-connected-symbolic.svg",
+    "/usr/local/share/icons/hicolor/scalable/status/univpn-rs-connecting-symbolic.svg",
+    "/usr/local/share/icons/hicolor/scalable/status/univpn-rs-disconnected-symbolic.svg",
     "/usr/local/share/icons/hicolor/scalable/apps/univpn.svg",
     "/usr/local/share/icons/hicolor/scalable/status/univpn-connected-symbolic.svg",
     "/usr/local/share/icons/hicolor/scalable/status/univpn-connecting-symbolic.svg",
@@ -127,6 +136,10 @@ fn copy_program(source: &Path, name: &str) -> Result<()> {
 
 fn write(path: &str, contents: &str) -> Result<()> {
     let path = Path::new(path);
+    // A package already put it there: leave its file as the package made it.
+    if fs::read(path).is_ok_and(|old| old == contents.as_bytes()) {
+        return Ok(());
+    }
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
@@ -187,5 +200,21 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap(), "new");
         assert!(modified() > long_ago);
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_file_with_the_same_contents_is_left_alone() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("univpn.desktop");
+        fs::write(&path, "same").unwrap();
+        let long_ago = std::time::SystemTime::UNIX_EPOCH;
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|it| it.set_modified(long_ago))
+            .unwrap();
+
+        write(path.to_str().unwrap(), "same").unwrap();
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), long_ago);
     }
 }

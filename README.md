@@ -19,7 +19,7 @@ cargo build --release -p univpn
 sudo target/release/univpn install
 ```
 
-`install` copies `univpn` and `univpn-desktop` to `/usr/local/bin`, adds the menu
+`install` copies `univpn` and `univpn-desktop` to `/usr/bin`, adds the menu
 entry and icons, and starts `univpn.service`. Only root and the account that ran
 `sudo` can control the service.
 
