@@ -1,4 +1,4 @@
-//! The parts of UniVPN shared by the background service, the command line and
+//! The parts of univpn-rs shared by the background service, the command line and
 //! the desktop application.
 //!
 //! - [`wire`] and [`session`] speak the gateway's SSL VPN protocol.

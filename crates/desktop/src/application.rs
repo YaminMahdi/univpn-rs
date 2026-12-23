@@ -307,7 +307,7 @@ fn open(
         shape.options(icon, cx),
         cx,
         move |window, cx| {
-            window.set_window_title("UniVPN");
+            window.set_window_title("univpn-rs");
             cx.new(|cx| Workspace::new(connections, shape, window, cx))
         },
     ))

@@ -64,7 +64,7 @@ impl Secrets {
         if value.is_empty() {
             self.0.delete(&attributes).await?;
         } else {
-            let label = format!("UniVPN: {label} ({} password)", kind.name());
+            let label = format!("univpn-rs: {label} ({} password)", kind.name());
             self.0
                 .create_item(&label, &attributes, value.expose(), true)
                 .await?;

@@ -1,6 +1,6 @@
 [package]
 name = "univpn-desktop"
-description = "UniVPN desktop application"
+description = "univpn-rs desktop application"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

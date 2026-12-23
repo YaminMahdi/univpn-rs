@@ -93,21 +93,21 @@ impl ksni::Tray for Item {
     }
 
     fn title(&self) -> String {
-        "UniVPN".into()
+        "univpn-rs".into()
     }
 
     fn icon_name(&self) -> String {
         match self.state.phase {
-            Phase::Connected => "univpn-connected-symbolic",
-            Phase::Disconnected => "univpn-disconnected-symbolic",
-            _ => "univpn-connecting-symbolic",
+            Phase::Connected => "univpn-rs-connected-symbolic",
+            Phase::Disconnected => "univpn-rs-disconnected-symbolic",
+            _ => "univpn-rs-connecting-symbolic",
         }
         .into()
     }
 
     fn tool_tip(&self) -> ToolTip {
         ToolTip {
-            title: "UniVPN".into(),
+            title: "univpn-rs".into(),
             description: self.summary(),
             ..ToolTip::default()
         }
@@ -135,7 +135,7 @@ impl ksni::Tray for Item {
             }));
         }
         menu.push(MenuItem::Separator);
-        menu.push(Self::command("Open UniVPN", Command::Show));
+        menu.push(Self::command("Open univpn-rs", Command::Show));
         let quit = if is_active {
             "Disconnect and quit"
         } else {

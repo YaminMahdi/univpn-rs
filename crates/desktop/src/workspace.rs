@@ -324,7 +324,7 @@ impl Workspace {
             .on_close_window(cx.listener(|this, _, window, cx| {
                 this.close_window(&CloseWindow, window, cx);
             }))
-            .child(div().text_sm().font_medium().child("UniVPN"))
+            .child(div().text_sm().font_medium().child("univpn-rs"))
     }
 
     fn render_main_menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -377,7 +377,7 @@ impl Workspace {
 
     fn render_header(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let title: SharedString = match &self.page {
-            Page::Connections => "UniVPN".into(),
+            Page::Connections => "univpn-rs".into(),
             Page::Activity(_) => "Activity".into(),
             Page::Form { form, .. } => form.read(cx).title(),
         };
@@ -433,7 +433,7 @@ impl Workspace {
             Availability::Unknown | Availability::Online => return None,
             Availability::Stopped => Notice::warning(
                 "service-notice",
-                "The UniVPN service isn’t running, so nothing can connect.",
+                "The univpn-rs service isn’t running, so nothing can connect.",
             )
             .action(
                 Button::new("start-service")
@@ -446,7 +446,7 @@ impl Workspace {
             ),
             Availability::NotInstalled => Notice::warning(
                 "service-notice",
-                "The UniVPN service isn’t installed, so nothing can connect. Install it from a \
+                "The univpn-rs service isn’t installed, so nothing can connect. Install it from a \
                  terminal.",
             )
             .action(
@@ -460,7 +460,7 @@ impl Workspace {
             ),
             Availability::Refused => Notice::warning(
                 "service-notice",
-                "The UniVPN service is set up for another user of this computer. To use it from \
+                "The univpn-rs service is set up for another user of this computer. To use it from \
                  your account, run “sudo univpn install”.",
             ),
         };

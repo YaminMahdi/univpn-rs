@@ -331,10 +331,10 @@ fn ask_password(prompt: &str) -> Result<Secret> {
 fn service() -> Result<Client> {
     Client::connect().map_err(|error| match error.kind() {
         io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => anyhow!(
-            "The UniVPN service isn’t running. Start it with “sudo systemctl start univpn”, \
+            "The univpn-rs service isn’t running. Start it with “sudo systemctl start univpn”, \
              or install it with “sudo univpn install”."
         ),
-        _ => anyhow!("Can’t talk to the UniVPN service: {error}"),
+        _ => anyhow!("Can’t talk to the univpn-rs service: {error}"),
     })
 }
 
@@ -342,9 +342,9 @@ fn next_status(client: &mut Client) -> Result<Status> {
     loop {
         let event = client.next_event().map_err(|error| {
             if error.kind() == io::ErrorKind::UnexpectedEof {
-                anyhow!("The UniVPN service refused this user or stopped.")
+                anyhow!("The univpn-rs service refused this user or stopped.")
             } else {
-                anyhow!("The UniVPN service sent an unexpected answer: {error}")
+                anyhow!("The univpn-rs service sent an unexpected answer: {error}")
             }
         })?;
         if let Event::Status(status) = event {

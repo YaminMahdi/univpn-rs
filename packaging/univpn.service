@@ -1,5 +1,5 @@
 [Unit]
-Description=UniVPN connection service
+Description=univpn-rs connection service
 After=network.target
 
 [Service]

@@ -1,4 +1,6 @@
-# UniVPN
+<img src="packaging/univpn-rs.svg" width="96" alt="">
+
+# univpn-rs
 
 A VPN client for UniVPN and Huawei SSL VPN gateways on Linux, written in Rust.
 It has a desktop application built with [GPUI Kit](https://gpui-kit.com), a
@@ -39,7 +41,7 @@ first one ends the connection and restores routes and name servers.
 
 ## Use
 
-Click the tray icon: UniVPN opens as a small panel attached to the system bar.
+Click the tray icon: univpn-rs opens as a small panel attached to the system bar.
 Click the icon again, press `Escape`, or click anywhere else to close it. The
 connection stays up. The panel stays open while you fill in a form or answer a
 question.
@@ -90,7 +92,7 @@ input and `univpn status --json` prints the state as JSON.
 
 ## What it doesn't support
 
-- Gateways with the newer V1 protocol. UniVPN recognizes them and says so.
+- Gateways with the newer V1 protocol. univpn-rs recognizes them and says so.
 - L2TP over IPsec, the Chinese GM/T cipher suites, UDP transport, and sign-in
   with text message or one-time codes.
 - Changing an expired password.

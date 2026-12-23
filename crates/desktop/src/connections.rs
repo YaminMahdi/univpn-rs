@@ -491,7 +491,7 @@ impl Connections {
             if sent.await.is_err() {
                 let _ = this.update(cx, |this, cx| {
                     if let Some(attempt) = this.attempt.take() {
-                        let reason = "The UniVPN service isn’t running.".to_owned();
+                        let reason = "The univpn-rs service isn’t running.".to_owned();
                         this.notice_failure(attempt.profile, reason);
                     }
                     this.availability = Availability::Stopped;

@@ -13,9 +13,13 @@ const PROGRAMS: &str = "/usr/local/bin";
 const SERVICE: &str = "/etc/systemd/system/univpn.service";
 const MENU_ENTRY: &str = "/usr/local/share/applications/univpn.desktop";
 const ICONS: &str = "/usr/local/share/icons/hicolor/scalable";
-/// Left by the previous version's `install.sh`: an icon that would hide the
-/// new one, and an entry that starts the old client at login.
-const REPLACED: [&str; 2] = [
+/// Left by earlier versions: their icons, and an entry that starts the original
+/// client at login.
+const REPLACED: [&str; 6] = [
+    "/usr/local/share/icons/hicolor/scalable/apps/univpn.svg",
+    "/usr/local/share/icons/hicolor/scalable/status/univpn-connected-symbolic.svg",
+    "/usr/local/share/icons/hicolor/scalable/status/univpn-connecting-symbolic.svg",
+    "/usr/local/share/icons/hicolor/scalable/status/univpn-disconnected-symbolic.svg",
     "/usr/local/share/icons/hicolor/128x128/apps/univpn.png",
     "/etc/xdg/autostart/univpn.desktop",
 ];
@@ -24,20 +28,20 @@ const SERVICE_UNIT: &str = include_str!("../../../packaging/univpn.service");
 const DESKTOP_FILE: &str = include_str!("../../../packaging/univpn.desktop");
 const ICON_FILES: [(&str, &str); 4] = [
     (
-        "apps/univpn.svg",
-        include_str!("../../../packaging/univpn.svg"),
+        "apps/univpn-rs.svg",
+        include_str!("../../../packaging/univpn-rs.svg"),
     ),
     (
-        "status/univpn-connected-symbolic.svg",
-        include_str!("../../../packaging/univpn-connected-symbolic.svg"),
+        "status/univpn-rs-connected-symbolic.svg",
+        include_str!("../../../packaging/univpn-rs-connected-symbolic.svg"),
     ),
     (
-        "status/univpn-connecting-symbolic.svg",
-        include_str!("../../../packaging/univpn-connecting-symbolic.svg"),
+        "status/univpn-rs-connecting-symbolic.svg",
+        include_str!("../../../packaging/univpn-rs-connecting-symbolic.svg"),
     ),
     (
-        "status/univpn-disconnected-symbolic.svg",
-        include_str!("../../../packaging/univpn-disconnected-symbolic.svg"),
+        "status/univpn-rs-disconnected-symbolic.svg",
+        include_str!("../../../packaging/univpn-rs-disconnected-symbolic.svg"),
     ),
 ];
 
@@ -67,7 +71,7 @@ pub fn install() -> Result<()> {
     }
     systemctl(&["daemon-reload"])?;
     systemctl(&["enable", "--now", "univpn.service"])?;
-    println!("Installed. Open UniVPN from the application menu or run “univpn connect”.");
+    println!("Installed. Open univpn-rs from the application menu or run “univpn connect”.");
     Ok(())
 }
 
@@ -103,7 +107,7 @@ fn invoking_user() -> Result<u32> {
     let uid = env::var("SUDO_UID").or_else(|_| env::var("PKEXEC_UID"));
     match uid.ok().and_then(|uid| uid.parse().ok()) {
         Some(uid) if uid != 0 => Ok(uid),
-        _ => bail!("Run this with sudo from your own account, so UniVPN knows who may use it."),
+        _ => bail!("Run this with sudo from your own account, so univpn-rs knows who may use it."),
     }
 }
 

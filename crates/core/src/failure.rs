@@ -32,7 +32,7 @@ pub enum Failure {
     #[error("This gateway needs a password.")]
     PasswordRequired,
 
-    #[error("The gateway asks for {what}, which UniVPN doesn’t support.")]
+    #[error("The gateway asks for {what}, which univpn-rs doesn’t support.")]
     Unsupported { what: String },
 
     #[error("The gateway ended the session. Another device may have signed in to this account.")]
@@ -94,7 +94,7 @@ fn rejection(code: i32) -> String {
     match code {
         -1 => "Check the username, password and certificate.".into(),
         -11 | -13 => "The password has expired and must be changed.".into(),
-        -100 => "It wants a code sent by text message, which UniVPN doesn’t support.".into(),
+        -100 => "It wants a code sent by text message, which univpn-rs doesn’t support.".into(),
         other => format!("It gave the code {other}."),
     }
 }

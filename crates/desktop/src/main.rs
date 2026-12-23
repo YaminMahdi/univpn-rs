@@ -1,4 +1,4 @@
-//! The UniVPN desktop application.
+//! The univpn-rs desktop application.
 
 mod activity_view;
 mod application;
@@ -40,7 +40,7 @@ fn main() -> anyhow::Result<()> {
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             panel_frame::init(gpui_kit::init, cx);
-            cx.set_app_identity("univpn", "UniVPN");
+            cx.set_app_identity("univpn", "univpn-rs");
             Application::start(store, instance, in_background, cx);
         });
     Ok(())

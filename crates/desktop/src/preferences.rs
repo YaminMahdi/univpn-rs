@@ -108,6 +108,6 @@ mod tests {
         let entry = autostart_entry("/opt/my programs/univpn-desktop");
         assert!(entry.contains("\nExec=\"/opt/my programs/univpn-desktop\" --background\n"));
         assert_eq!(entry.matches("Exec=").count(), 1);
-        assert!(entry.contains("\nIcon=univpn\n"));
+        assert!(entry.contains("\nIcon=univpn-rs\n"));
     }
 }
