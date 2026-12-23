@@ -93,7 +93,7 @@ impl ksni::Tray for Item {
     }
 
     fn title(&self) -> String {
-        "univpn-rs".into()
+        crate::APP_TITLE.into()
     }
 
     fn icon_name(&self) -> String {
@@ -107,7 +107,7 @@ impl ksni::Tray for Item {
 
     fn tool_tip(&self) -> ToolTip {
         ToolTip {
-            title: "univpn-rs".into(),
+            title: crate::APP_TITLE.into(),
             description: self.summary(),
             ..ToolTip::default()
         }

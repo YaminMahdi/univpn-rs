@@ -307,7 +307,7 @@ fn open(
         shape.options(icon, cx),
         cx,
         move |window, cx| {
-            window.set_window_title("univpn-rs");
+            window.set_window_title(crate::APP_TITLE);
             cx.new(|cx| Workspace::new(connections, shape, window, cx))
         },
     ))

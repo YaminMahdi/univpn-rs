@@ -27,6 +27,9 @@ use gpui_kit::QuitMode;
 
 use crate::{application::Application, assets::AppAssets, launch::Launch};
 
+/// The name shown in the header, window titles and the tray.
+const APP_TITLE: &str = "UniVPN Rust Client";
+
 fn main() -> anyhow::Result<()> {
     let in_background = env::args()
         .skip(1)

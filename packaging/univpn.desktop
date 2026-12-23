@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=univpn-rs
-GenericName=VPN Client
+GenericName=UniVPN Rust Client
 Comment=Connect to a UniVPN gateway
 Exec=/usr/local/bin/univpn-desktop
 Icon=univpn-rs

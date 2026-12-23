@@ -324,7 +324,7 @@ impl Workspace {
             .on_close_window(cx.listener(|this, _, window, cx| {
                 this.close_window(&CloseWindow, window, cx);
             }))
-            .child(div().text_sm().font_medium().child("univpn-rs"))
+            .child(div().text_sm().font_medium().child(crate::APP_TITLE))
     }
 
     fn render_main_menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -377,7 +377,7 @@ impl Workspace {
 
     fn render_header(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let title: SharedString = match &self.page {
-            Page::Connections => "univpn-rs".into(),
+            Page::Connections => crate::APP_TITLE.into(),
             Page::Activity(_) => "Activity".into(),
             Page::Form { form, .. } => form.read(cx).title(),
         };
